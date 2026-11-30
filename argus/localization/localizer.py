@@ -98,7 +98,7 @@ class DeterministicLocalizer:
             cleaned = m.replace("\\", "/").strip("./")
             full_path = self.repo_dir / cleaned
             if full_path.exists() and full_path.is_file():
-                if not any(part in EXCLUDED_DIRS for part in full_path.parts):
+                if not any(part in EXCLUDED_DIRS for part in Path(cleaned).parts):
                     candidates.append(full_path)
         return candidates
 
@@ -131,9 +131,15 @@ class DeterministicLocalizer:
                         target_file = matches[0]
 
             if target_file and target_file.exists():
-                rel_path = str(target_file.relative_to(self.repo_dir)).replace("\\", "/")
+                try:
+                    rel = target_file.relative_to(self.repo_dir)
+                except ValueError:
+                    # Frame outside the repo (stdlib, site-packages): skip it
+                    # and keep scanning earlier frames inside the repo.
+                    continue
+                rel_path = str(rel).replace("\\", "/")
                 # Ignore test files in traceback if possible
-                if any(part in EXCLUDED_DIRS for part in target_file.parts):
+                if any(part in EXCLUDED_DIRS for part in rel.parts):
                     continue
 
                 line_num = int(line_str)

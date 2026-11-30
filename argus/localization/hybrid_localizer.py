@@ -199,7 +199,7 @@ class HybridBM25Localizer:
             norm = m.replace("\\", "/").strip("./")
             p = self.repo_dir / norm
             if p.exists() and p.is_file():
-                if not any(part.lower() in EXCLUDED_DIRS for part in p.parts):
+                if not any(part.lower() in EXCLUDED_DIRS for part in Path(norm).parts):
                     hits.append(p)
         return hits
 
