@@ -85,10 +85,13 @@ class GatewayConfig(BaseModel):
 
         # 1. User-configured providers from ProviderStorage
         try:
+            from argus.providers.models import PROVIDER_PRESETS
             from argus.providers.storage import ProviderStorage
             storage = ProviderStorage()
             for p_item in storage.list_providers():
-                if p_item.api_key or not getattr(p_item, "requires_key", True) or p_item.name == "antigravity":
+                preset = PROVIDER_PRESETS.get(p_item.name.lower())
+                keyless_ok = preset is not None and not preset.requires_key
+                if p_item.api_key or keyless_ok or p_item.name == "antigravity":
                     providers.append(
                         ProviderConfig(
                             name=p_item.name,

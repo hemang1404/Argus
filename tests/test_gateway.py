@@ -164,3 +164,29 @@ def test_streaming_patch_healer_in_memory():
 
         # Verify the search block was healed to have the real 4-space indentation!
         assert "    # Exact file contents with 4-space indent\n    total = a + b" in full_output
+
+
+def test_gateway_load_includes_saved_keyless_local_providers(tmp_path, monkeypatch):
+    """Saved keyless ollama/lmstudio/custom providers load; keyless key-required ones do not."""
+    from argus.providers.models import ProviderConfig as StoredProviderConfig
+    from argus.providers.storage import ProviderStorage
+
+    stored = [
+        StoredProviderConfig(name="ollama", base_url="http://localhost:11434/v1", model="qwen2.5-coder:7b", api_key=""),
+        StoredProviderConfig(name="lmstudio", base_url="http://localhost:1234/v1", model="local-model", api_key=""),
+        StoredProviderConfig(name="custom", base_url="http://localhost:8000/v1", model="custom-model", api_key=""),
+        StoredProviderConfig(name="openai", base_url="https://api.openai.com/v1", model="gpt-4o-mini", api_key=""),
+        StoredProviderConfig(name="groq", base_url="https://api.groq.com/openai/v1", model="openai/gpt-oss-120b", api_key=""),
+    ]
+    monkeypatch.setattr(ProviderStorage, "list_providers", lambda self: stored)
+    monkeypatch.chdir(tmp_path)
+
+    cfg = GatewayConfig.load()
+
+    names = [p.name for p in cfg.providers]
+    assert "ollama" in names
+    assert "lmstudio" in names
+    assert "custom" in names
+    assert "openai" not in names
+    assert "groq" not in names
+    assert cfg.tiers["cheap"].provider == "ollama"
