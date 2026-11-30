@@ -205,6 +205,17 @@ def test_resolve_dynamic_tiers_custom_model_not_hijacked_by_host():
     assert tiers["t3"]["model"] == "openai/gpt-oss-20b"
 
 
+def test_resolve_dynamic_tiers_stays_scoped_when_provider_has_no_available_models():
+    models = _mixed_host_and_groq_models()
+    for provider, expected in (("lmstudio", "local-model"), ("gemini", "gemini-2.5-flash"), ("openai", "gpt-4o-mini")):
+        tiers = resolve_dynamic_tiers(models, active_provider=provider, selected_model=None)
+        assert tiers["t1"]["model"] == expected
+        assert tiers["t2"]["model"] == expected
+        assert tiers["t3"]["model"] == expected
+    tiers = resolve_dynamic_tiers(models, active_provider="lmstudio", selected_model="argus/auto")
+    assert tiers["t1"]["model"] == "local-model"
+
+
 def test_policy_modal_respects_selected_provider_and_model():
     cfg = ArgusConfig(provider="groq", model="qwen-2.5-coder-32b")
     with patch("argus.providers.discovery._cached_discovery", _mixed_host_and_groq_models()):

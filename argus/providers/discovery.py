@@ -411,11 +411,17 @@ def resolve_dynamic_tiers(
         provider_avail = [m for m in avail if m.provider.lower() == effective_provider]
         if provider_avail:
             avail = provider_avail
-        elif clean_selected:
+        else:
+            # The active provider has no available model: stay scoped to it
+            # instead of filling the tiers from another provider.
+            preset = PROVIDER_PRESETS.get(effective_provider)
+            fallback_model = clean_selected or (preset.default_model if preset else None) or next(
+                (m.id for m in models if m.provider.lower() == effective_provider), ""
+            )
             return {
-                "t1": {"name": "T1 FAST", "model": clean_selected},
-                "t2": {"name": "T2 STRONG", "model": clean_selected},
-                "t3": {"name": "T3 FRONTIER", "model": clean_selected},
+                "t1": {"name": "T1 FAST", "model": fallback_model},
+                "t2": {"name": "T2 STRONG", "model": fallback_model},
+                "t3": {"name": "T3 FRONTIER", "model": fallback_model},
             }
 
     # Defaults
