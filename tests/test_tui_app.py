@@ -88,22 +88,31 @@ async def test_command_palette_filtering():
 
 @pytest.mark.asyncio
 async def test_config_modal_budget_validation():
-    """Verify ConfigModal validates budget ceiling boundaries."""
+    """Verify ConfigModal uses the unified $0.01-$10.00 budget ceiling bounds."""
     cfg = ArgusConfig(budget_limit_usd=0.05)
-    modal = ConfigModal(config_type="budget", current_config=cfg)
     app = ArgusTUIApp(workspace=".")
 
     async with app.run_test() as pilot:
-        app.push_screen(modal)
+        modal = ConfigModal(config_type="budget", current_config=cfg)
+        dismissed = []
+        app.push_screen(modal, callback=dismissed.append)
         await pilot.pause()
 
+        assert "$0.01 – $10.00" in str(modal.query_one("#config-prompt", Static).content)
+
         inp = modal.query_one("#config-input", Input)
-        inp.value = "10.00"  # Exceeds max $5.00
+        inp.value = "10.01"  # Exceeds unified max $10.00
         await pilot.press("enter")
         await pilot.pause()
 
         err_text = str(modal.query_one("#config-error", Static).content)
-        assert "between $0.01 and $5.00" in err_text
+        assert "between $0.01 and $10.00" in err_text
+        assert dismissed == []
+
+        inp.value = "10.00"  # Unified ceiling must be accepted
+        await pilot.press("enter")
+        await pilot.pause()
+        assert dismissed == [{"type": "budget", "value": 10.0}]
 
 
 @pytest.mark.asyncio

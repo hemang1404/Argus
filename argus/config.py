@@ -17,6 +17,8 @@ maybe_load_dotenv()
 # API, TUI) must import these instead of re-encoding their own numbers.
 DEFAULT_MAX_ATTEMPTS = 3
 MAX_ATTEMPTS_CEILING = 10
+MIN_BUDGET_USD = 0.01
+MAX_BUDGET_USD = 10.0
 DEFAULT_BUDGET_USD = 0.030
 
 

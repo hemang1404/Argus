@@ -18,6 +18,7 @@ from argus.config import ArgusConfig
 from argus.providers.antigravity import is_antigravity_cli_available
 from argus.providers.discovery import discover_all_models
 from argus.providers.storage import ProviderStorage
+from argus.tui.modals.validation import BUDGET_RANGE_TEXT, validate_budget_ceiling
 
 # Design tokens matching styles.tcss and other modals
 _TEXT = "#e1e4ec"
@@ -146,7 +147,7 @@ class ConfigModal(ModalScreen[Optional[Any]]):
                         yield Static("Budget ceiling", id="config-title", classes="modal-title")
                     yield Static(self._status_chip(), id="config-status-chip", classes="modal-status")
 
-                yield Static("Enter maximum USD spend limit ($0.01 – $5.00):", id="config-prompt")
+                yield Static(f"Enter maximum USD spend limit ({BUDGET_RANGE_TEXT}):", id="config-prompt")
                 yield Input(value=str(self.current_config.budget_limit_usd), id="config-input")
 
             elif self.config_type == "attempts":
@@ -361,14 +362,11 @@ class ConfigModal(ModalScreen[Optional[Any]]):
 
         elif self.config_type == "budget":
             val_str = self.query_one("#config-input", Input).value.strip()
-            try:
-                val = float(val_str)
-                if val <= 0.0 or val > 5.0:
-                    error_widget.update("Budget must be between $0.01 and $5.00.")
-                    return
-                self._dismiss_once({"type": "budget", "value": val})
-            except ValueError:
-                error_widget.update("Please enter a valid numeric dollar amount.")
+            val, err_msg = validate_budget_ceiling(val_str)
+            if err_msg is not None or val is None:
+                error_widget.update(err_msg or "Invalid budget.")
+                return
+            self._dismiss_once({"type": "budget", "value": val})
 
         elif self.config_type == "attempts":
             val_str = self.query_one("#config-input", Input).value.strip()

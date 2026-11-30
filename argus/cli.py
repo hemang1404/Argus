@@ -21,6 +21,7 @@ from argus.config import (
     DEFAULT_BUDGET_USD,
     DEFAULT_MAX_ATTEMPTS,
     MAX_ATTEMPTS_CEILING,
+    MAX_BUDGET_USD,
     ArgusConfig,
     ModelCost,
 )
@@ -48,7 +49,7 @@ console = Console(legacy_windows=False)
 
 
 # Upper bound for a single run's spend accepted on the command line (matches the TUI policy modal).
-MAX_CLI_BUDGET_USD = 10.0
+MAX_CLI_BUDGET_USD = MAX_BUDGET_USD
 
 
 @click.group(invoke_without_command=True)

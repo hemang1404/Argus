@@ -13,6 +13,7 @@ from textual.widgets import Button, Input, Static
 
 from argus.config import ArgusConfig
 from argus.providers.discovery import resolve_dynamic_tiers
+from argus.tui.modals.validation import validate_budget_ceiling
 
 _TEXT = "#e1e4ec"
 _SECONDARY = "#9298a8"
@@ -305,14 +306,9 @@ class PolicyModal(ModalScreen[Optional[dict[str, Any]]]):
         err = self.query_one("#config-error", Static)
 
         # Parse budget
-        clean_b = raw_budget.replace("$", "").replace("USD", "").strip()
-        try:
-            b_val = float(clean_b)
-            if not (0.01 <= b_val <= 10.0):
-                err.update(f"[{_RED}]Budget must be between $0.01 and $10.00 USD[/]")
-                return
-        except ValueError:
-            err.update(f"[{_RED}]Invalid budget number format[/]")
+        b_val, b_err = validate_budget_ceiling(raw_budget)
+        if b_err is not None or b_val is None:
+            err.update(f"[{_RED}]{b_err}[/]")
             return
 
         # Parse attempts
