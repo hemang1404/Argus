@@ -27,6 +27,7 @@ from argus.config import (
     DEFAULT_BUDGET_USD,
     DEFAULT_MAX_ATTEMPTS,
     MAX_ATTEMPTS_CEILING,
+    MAX_BUDGET_USD,
     ArgusConfig,
 )
 from argus.runtime.candidate import (
@@ -43,7 +44,7 @@ router = APIRouter(prefix="/api/v1/recovery", tags=["recovery"])
 
 
 # Upper bound for a single API-submitted task's spend (matches the CLI and TUI policy limits).
-MAX_API_BUDGET_USD = 10.0
+MAX_API_BUDGET_USD = MAX_BUDGET_USD
 
 # asyncio keeps only weak references to tasks: a worker with no other reference can be
 # garbage-collected mid-run and the SSE stream then never sees RECOVERY_COMPLETE.
