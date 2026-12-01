@@ -12,6 +12,7 @@ All notable changes to Argus are documented in this file. The format is based on
 - **Groq is now a normal provider.** The earlier blanket prohibition was removed: a `groq` preset (OpenAI-compatible, default model `openai/gpt-oss-120b`, your own `GROQ_API_KEY`) works in the CLI, TUI, MCP server, Python API and gateway. Like every provider it is used only when you configure or name it, unknown models are still refused until priced, and `GROQ_` variables are still scrubbed from the test subprocess environment.
 
 ### Fixed
+- The gateway no longer treats its own token as an upstream provider key. Anthropic SDK clients send the gateway token in `x-api-key`, which made `/v1/messages` reject the request with `missing_provider_binding` or forward the gateway secret to the provider instead of the configured key (#55).
 - Unified TUI budget ceiling validation (`$0.01` – `$10.00` USD) between `PolicyModal` and `ConfigModal` (`/budget`) using shared bounds and `validate_budget_ceiling()` (#18).
 - The Anthropic-compatible gateway routes host-native inference without attempting HTTP against a `host://` URL, handles system content-block prompts, and releases failed routing reservations (#44).
 - `SubprocessTestRunner` now checks the original repository root (`venv_root`) for `.venv`/`venv` when executing tests in an isolated temp workspace copy, so projects using local virtualenvs keep their dependencies when Argus runs from a separate Python environment (#42).
