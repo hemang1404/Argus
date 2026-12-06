@@ -520,8 +520,7 @@ class ArgusConfig:
                 # get_api_key covers the OS keyring, secrets.json and the provider's env var.
                 from argus.providers.storage import ProviderStorage
                 storage = ProviderStorage()
-                key_names = ("gemini", "google") if p_key == "gemini" else (p_key,)
-                if not any(storage.get_api_key(name) for name in key_names):
+                if not storage.get_api_key(p_key):
                     if p_key == "deepseek":
                         issues.append("DEEPSEEK_API_KEY is not set in environment or OS credential store.")
                     elif p_key == "gemini":

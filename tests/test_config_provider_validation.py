@@ -113,3 +113,12 @@ def test_missing_key_is_reported(provider):
     issues = ArgusConfig(provider=provider).validate()
 
     assert any("API_KEY" in issue for issue in issues)
+
+
+@pytest.mark.parametrize("stored_as", ["google", "gemini"])
+def test_auto_gemini_accepts_the_google_alias_key(monkeypatch, stored_as):
+    ProviderStorage().save_provider(ProviderConfig.from_preset("gemini", model="gemini-2.5-flash"))
+    monkeypatch.setenv("GOOGLE_API_KEY" if stored_as == "google" else "GEMINI_API_KEY", "g-key")
+
+    assert ArgusConfig(provider="auto").validate() == []
+    assert ProviderStorage().get_active_provider().api_key == "g-key"
