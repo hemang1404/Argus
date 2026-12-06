@@ -82,7 +82,18 @@ class ProviderStorage:
     # -------------------------------------------------------------------------
 
     def get_api_key(self, provider_name: str) -> Optional[str]:
-        """Retrieve API key for a provider.
+        """Retrieve API key for a provider; 'gemini' also accepts a 'google' key.
+
+        Validation, the stored provider and the adapter all resolve through here, so
+        they see the same key.
+        """
+        key = self._lookup_api_key(provider_name)
+        if key is None and provider_name.lower() == "gemini":
+            key = self._lookup_api_key("google")
+        return key
+
+    def _lookup_api_key(self, provider_name: str) -> Optional[str]:
+        """Retrieve API key for a provider, under exactly that name.
         
         Resolution order:
         1. OS Keyring (service: 'argus_ai_inference', or ARGUS_KEYRING_SERVICE)
