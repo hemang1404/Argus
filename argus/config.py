@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from dataclasses import dataclass, field
@@ -9,6 +10,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from argus.providers.storage import maybe_load_dotenv
+
+logger = logging.getLogger(__name__)
 
 # Conditionally load .env only if explicitly enabled via ARGUS_LOAD_DOTENV=1 or ARGUS_DOTENV_PATH
 maybe_load_dotenv()
@@ -141,6 +144,25 @@ _PSEUDO_MODELS = {"argus/auto", "auto"}
 # Providers whose inference does not bill per token at an Argus-visible price.
 _FREE_PROVIDERS = {"ollama", "lmstudio", "antigravity"}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "[::1]"}
+
+
+def _discover_auto_provider() -> Optional[tuple[str, Optional[Any]]]:
+    """What an explicit ``provider='auto'`` stands for, as in ``RecoveryController._get_adapter``.
+
+    Returns ``(name, stored_config)`` for the stored active provider, else
+    ``("antigravity", None)`` when the host CLI is installed, else ``None``.
+    """
+    try:
+        from argus.providers.storage import ProviderStorage
+        active = ProviderStorage().get_active_provider()
+    except Exception as exc:
+        logger.warning("Failed to read stored active provider during auto-discovery: %s", exc)
+        active = None
+    if active is not None:
+        return active.name, active
+
+    from argus.providers.antigravity import find_antigravity_cli
+    return ("antigravity", None) if find_antigravity_cli() is not None else None
 
 
 @dataclass
@@ -289,6 +311,19 @@ class ArgusConfig:
             self.ladder_source = "pinned-model"
             return
 
+        if p_norm == "auto":
+            found = _discover_auto_provider()
+            if found:
+                p_norm, stored = found
+                if stored is not None:  # the stored provider's configured model, as dispatched
+                    self.model = self.small_model = self.large_model = stored.model or None
+                    self.ladder_source = "provider-default" if self.model else "unresolved"
+                    return
+                if not self.escalation_enabled:  # the controller's host default model
+                    self.model = self.small_model = self.large_model = CASCADE_LADDERS[p_norm][0]
+                    self.ladder_source = "provider-default"
+                    return
+
         if self.escalation_enabled and p_norm in CASCADE_LADDERS:
             self.small_model, self.large_model = CASCADE_LADDERS[p_norm]
             self.model = self.small_model
@@ -409,7 +444,14 @@ class ArgusConfig:
         name = (self.provider or "").strip().lower()
         if name in _FREE_PROVIDERS:
             return True
-        base_url = getattr(self.provider_config, "base_url", "") if self.provider_config is not None else ""
+        stored = self.provider_config
+        if name == "auto" and stored is None:
+            found = _discover_auto_provider()
+            if found:
+                name, stored = found
+                if name in _FREE_PROVIDERS:
+                    return True
+        base_url = getattr(stored, "base_url", "") if stored is not None else ""
         if not base_url and name == "custom":
             base_url = "http://localhost"  # the 'custom' preset defaults to a local endpoint
         if not base_url:
@@ -464,16 +506,33 @@ class ArgusConfig:
                     f"Unknown provider '{self.provider}'. Known providers: "
                     f"{', '.join(sorted(PROVIDER_PRESETS))}, or 'auto'. Configure one with 'argus provider set'."
                 )
-            elif self.provider == "deepseek" and not self.deepseek_api_key and not os.getenv("DEEPSEEK_API_KEY"):
-                issues.append("DEEPSEEK_API_KEY is not set in environment or OS credential store.")
-            elif self.provider == "openai" and not os.getenv("OPENAI_API_KEY"):
+            elif p_key == "auto":
+                found = _discover_auto_provider()
+                if found is None:
+                    issues.append(
+                        "Explicit 'auto' provider discovery found no stored active provider "
+                        "and no Antigravity host runtime."
+                    )
+                elif found[1] is not None:
+                    found_key = found[0].lower()
+                    preset = PROVIDER_PRESETS.get(found_key)
+                    has_key = bool(found[1].api_key) or (found_key == "deepseek" and bool(self.deepseek_api_key))
+                    if preset and preset.requires_key and not has_key:
+                        issues.append(
+                            f"API key is not configured for provider '{found[0]}'. "
+                            "Set it via 'argus provider set' or environment variable."
+                        )
+            elif PROVIDER_PRESETS[p_key].requires_key and not (p_key == "deepseek" and self.deepseek_api_key):
+                # get_api_key covers the OS keyring, secrets.json and the provider's env var.
                 from argus.providers.storage import ProviderStorage
-                if not ProviderStorage().get_api_key("openai"):
-                    issues.append("OPENAI_API_KEY is not configured.")
-            elif self.provider == "gemini" and not os.getenv("GEMINI_API_KEY") and not os.getenv("GOOGLE_API_KEY"):
-                from argus.providers.storage import ProviderStorage
-                if not ProviderStorage().get_api_key("gemini") and not ProviderStorage().get_api_key("google"):
-                    issues.append("GEMINI_API_KEY / GOOGLE_API_KEY is not configured.")
+                storage = ProviderStorage()
+                if not storage.get_api_key(p_key):
+                    if p_key == "deepseek":
+                        issues.append("DEEPSEEK_API_KEY is not set in environment or OS credential store.")
+                    elif p_key == "gemini":
+                        issues.append("GEMINI_API_KEY / GOOGLE_API_KEY is not configured.")
+                    else:
+                        issues.append(f"{p_key.upper()}_API_KEY is not configured.")
             # Antigravity uses host-native authentication and does not require an API key
         else:
             issues.append("No active LLM provider configured. Run 'argus provider set' to configure a provider.")
