@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from dataclasses import dataclass, field
@@ -9,6 +10,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from argus.providers.storage import maybe_load_dotenv
+
+logger = logging.getLogger(__name__)
 
 # Conditionally load .env only if explicitly enabled via ARGUS_LOAD_DOTENV=1 or ARGUS_DOTENV_PATH
 maybe_load_dotenv()
@@ -152,7 +155,8 @@ def _discover_auto_provider() -> Optional[tuple[str, Optional[Any]]]:
     try:
         from argus.providers.storage import ProviderStorage
         active = ProviderStorage().get_active_provider()
-    except Exception:
+    except Exception as exc:
+        logger.warning("Failed to read stored active provider during auto-discovery: %s", exc)
         active = None
     if active is not None:
         return active.name, active
@@ -510,8 +514,10 @@ class ArgusConfig:
                         "and no Antigravity host runtime."
                     )
                 elif found[1] is not None:
-                    preset = PROVIDER_PRESETS.get(found[0].lower())
-                    if preset and preset.requires_key and not found[1].api_key:
+                    found_key = found[0].lower()
+                    preset = PROVIDER_PRESETS.get(found_key)
+                    has_key = bool(found[1].api_key) or (found_key == "deepseek" and bool(self.deepseek_api_key))
+                    if preset and preset.requires_key and not has_key:
                         issues.append(
                             f"API key is not configured for provider '{found[0]}'. "
                             "Set it via 'argus provider set' or environment variable."

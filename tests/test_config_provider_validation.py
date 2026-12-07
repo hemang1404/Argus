@@ -122,3 +122,22 @@ def test_auto_gemini_accepts_the_google_alias_key(monkeypatch, stored_as):
 
     assert ArgusConfig(provider="auto").validate() == []
     assert ProviderStorage().get_active_provider().api_key == "g-key"
+
+
+def test_auto_deepseek_honours_config_deepseek_api_key():
+    ProviderStorage().save_provider(ProviderConfig.from_preset("deepseek"))
+
+    assert ArgusConfig(provider="auto", deepseek_api_key="ds-key").validate() == []
+
+
+def test_auto_discovery_logs_warning_on_storage_error(monkeypatch, caplog):
+    def _boom(self):
+        raise RuntimeError("corrupt storage")
+
+    monkeypatch.setattr(ProviderStorage, "get_active_provider", _boom)
+
+    with caplog.at_level("WARNING", logger="argus.config"):
+        issues = ArgusConfig(provider="auto").validate()
+
+    assert any("no stored active provider" in issue for issue in issues)
+    assert any("corrupt storage" in rec.message for rec in caplog.records)
