@@ -136,6 +136,13 @@ def resolve_client_upstream_credential(
     if expected_gateway_token:
         # Authorization header is dedicated to Argus gateway authentication.
         # Upstream credentials can only be supplied via x-upstream-api-key or x-api-key.
+        # The gateway token is never an upstream key. Anthropic SDKs send it in x-api-key,
+        # and it must not leave the gateway through x-upstream-api-key either.
+        gateway_token = expected_gateway_token.encode()
+        if x_api_key and hmac.compare_digest(x_api_key.encode(), gateway_token):
+            x_api_key = None
+        if x_upstream_key and hmac.compare_digest(x_upstream_key.encode(), gateway_token):
+            x_upstream_key = None
         if x_upstream_key and x_api_key and x_upstream_key != x_api_key:
             return None, {
                 "message": "Conflicting upstream credentials supplied in X-Upstream-Api-Key and X-Api-Key headers.",

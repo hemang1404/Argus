@@ -11,6 +11,9 @@ Validates:
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
+import httpx
 import pytest
 from starlette.testclient import TestClient
 
@@ -153,3 +156,84 @@ def test_estimate_request_cost():
     assert cost_large > cost_small
     assert cost_large <= 0.50
 
+
+
+# ============================================================================
+# Gateway token sent in x-api-key (Anthropic SDK default, issue #55)
+# ============================================================================
+
+def _anthropic_gateway(monkeypatch, gateway_token):
+    monkeypatch.setenv("ARGUS_GATEWAY_API_KEY", gateway_token)
+    cfg = GatewayConfig(
+        api_key=gateway_token,
+        providers=[ProviderConfig(name="anthropic", base_url="https://api.mock.com/v1", api_key="sk-ant-configured")],
+        tiers={"cheap": TierDefinition(provider="anthropic", model="openai/gpt-oss-20b")},
+    )
+    init_gateway(config=cfg, workspace=".")
+
+
+def _post_messages(headers):
+    upstream = httpx.Response(
+        status_code=200,
+        json={
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 1700000000,
+            "model": "openai/gpt-oss-20b",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+        },
+    )
+    with patch("httpx.AsyncClient.post", return_value=upstream) as mock_post:
+        resp = TestClient(app).post(
+            "/v1/messages",
+            headers=headers,
+            json={"model": "argus/auto", "messages": [{"role": "user", "content": "hi"}], "max_tokens": 10},
+        )
+    return resp, mock_post
+
+
+@pytest.mark.parametrize(
+    "gateway_token",
+    ["test-gateway-secret-token-12345", "sk-ant-gateway-secret-token-12345"],
+)
+def test_anthropic_messages_gateway_token_in_x_api_key_is_not_forwarded(monkeypatch, gateway_token):
+    """A client that authenticates with x-api-key: <gateway token> gets the configured key upstream."""
+    _anthropic_gateway(monkeypatch, gateway_token)
+
+    resp, mock_post = _post_messages({"x-api-key": gateway_token})
+
+    assert resp.status_code == 200, resp.json()
+    sent_headers = mock_post.call_args.kwargs["headers"]
+    assert sent_headers["Authorization"] == "Bearer sk-ant-configured"
+    assert gateway_token not in str(mock_post.call_args)
+
+
+def test_anthropic_messages_distinct_upstream_key_in_x_api_key_is_forwarded(monkeypatch):
+    """Only the gateway token itself is ignored: a different key in x-api-key is still the upstream key."""
+    gateway_token = "test-gateway-secret-token-12345"
+    _anthropic_gateway(monkeypatch, gateway_token)
+
+    resp, mock_post = _post_messages(
+        {"Authorization": f"Bearer {gateway_token}", "x-api-key": "sk-ant-client-upstream"}
+    )
+
+    assert resp.status_code == 200, resp.json()
+    sent_headers = mock_post.call_args.kwargs["headers"]
+    assert sent_headers["Authorization"] == "Bearer sk-ant-client-upstream"
+    assert gateway_token not in str(mock_post.call_args)
+
+
+@pytest.mark.parametrize("auth_header", ["Authorization", "x-api-key"])
+def test_anthropic_messages_gateway_token_in_x_upstream_api_key_is_not_forwarded(monkeypatch, auth_header):
+    """The gateway token never leaves through x-upstream-api-key, even when it looks like a provider key."""
+    gateway_token = "sk-ant-gateway-secret-token-12345"
+    _anthropic_gateway(monkeypatch, gateway_token)
+    auth_value = f"Bearer {gateway_token}" if auth_header == "Authorization" else gateway_token
+
+    resp, mock_post = _post_messages({auth_header: auth_value, "x-upstream-api-key": gateway_token})
+
+    assert resp.status_code == 200, resp.json()
+    sent_headers = mock_post.call_args.kwargs["headers"]
+    assert sent_headers["Authorization"] == "Bearer sk-ant-configured"
+    assert gateway_token not in str(mock_post.call_args)
