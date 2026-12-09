@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Optional
 
 from textual import events, work
@@ -24,14 +25,31 @@ _ORANGE = "#e88a13"
 _RED = "#e07178"
 
 
+_CARD_LABEL_BUDGET = 20
+
+
 def _clean_card_label(m: str) -> str:
-    if len(m) <= 20:
-        return m
-    if m.startswith("gemini-3.8-flash"):
+    label = m
+    # Strip a provider prefix such as "anthropic/" or "meta-llama/".
+    if "/" in label:
+        label = label.rsplit("/", 1)[-1]
+    # Strip a trailing date suffix such as "-20241022" or "-2024-05-13".
+    label = re.sub(r"-\d{8}$", "", label)
+    label = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", label)
+    # Keep the short forms for the common host/thinking variants.
+    if label.startswith("gemini-3.8-flash"):
         return "gemini-3.8-flash"
-    if m.startswith("claude-opus-4-6"):
+    if label.startswith("claude-opus-4-6"):
         return "claude-opus-4-6"
-    return m[:20]
+    if len(label) <= _CARD_LABEL_BUDGET:
+        return label
+    # Truncate cleanly: prefer a hyphen boundary, so the label is never
+    # sliced mid-word, and mark the cut with an ellipsis.
+    cut = label[: _CARD_LABEL_BUDGET - 1]
+    boundary = cut.rfind("-")
+    if boundary >= 10:
+        return label[:boundary] + "…"
+    return cut + "…"
 
 
 class PolicyModal(ModalScreen[Optional[dict[str, Any]]]):

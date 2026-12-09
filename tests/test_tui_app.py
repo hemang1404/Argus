@@ -19,6 +19,7 @@ from argus.tui.modals.config import ConfigModal
 from argus.tui.modals.doctor import DoctorModal
 from argus.tui.modals.help import HelpModal
 from argus.tui.modals.palette import CommandPaletteModal
+from argus.tui.modals.policy import _clean_card_label
 from argus.tui.screens.diff_review import DiffReviewScreen
 from argus.tui.screens.execution import ExecutionTimelineScreen
 from argus.tui.screens.recovery import RecoveryWorkflowScreen
@@ -84,6 +85,39 @@ async def test_command_palette_filtering():
         # Check filtered commands
         assert len(modal.filtered_commands) == 1
         assert modal.filtered_commands[0].name == "/policy"
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    [
+        pytest.param("gpt-4o", "gpt-4o", id="short-unchanged"),
+        pytest.param("12345678901234567890", "12345678901234567890", id="exactly-20-chars"),
+        pytest.param("gemini-3.8-flash-medium", "gemini-3.8-flash", id="host-flash-variant"),
+        pytest.param("gemini-3.8-flash-low", "gemini-3.8-flash", id="host-flash-low"),
+        pytest.param("claude-opus-4-6-thinking", "claude-opus-4-6", id="host-thinking-variant"),
+        pytest.param("anthropic/claude-3.5-sonnet", "claude-3.5-sonnet", id="provider-prefix"),
+        pytest.param(
+            "openrouter/anthropic/claude-3.5-sonnet",
+            "claude-3.5-sonnet",
+            id="nested-provider-prefix",
+        ),
+        pytest.param(
+            "meta-llama/llama-3.3-70b-versatile",
+            "llama-3.3-70b…",
+            id="groq-style-prefix-and-truncation",
+        ),
+        pytest.param("groq/llama-3.3-70b-versatile", "llama-3.3-70b…", id="groq-prefix"),
+        pytest.param("claude-3-5-sonnet-20241022", "claude-3-5-sonnet", id="date-suffix-compact"),
+        pytest.param("openai/gpt-4o-2024-05-13", "gpt-4o", id="date-suffix-dashed"),
+        pytest.param("llama-3.3-70b-versatile", "llama-3.3-70b…", id="hyphen-boundary"),
+        pytest.param("123456789012345678901", "1234567890123456789…", id="no-boundary"),
+        pytest.param("a-verylongsecondpartthatexceeds", "a-verylongsecondpar…", id="early-boundary"),
+        pytest.param("", "", id="empty"),
+    ],
+)
+def test_clean_card_label(model_id, expected):
+    assert _clean_card_label(model_id) == expected
+    assert len(_clean_card_label(model_id)) <= 20
 
 
 @pytest.mark.asyncio
